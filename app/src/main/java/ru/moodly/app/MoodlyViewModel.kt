@@ -1,0 +1,79 @@
+package ru.moodly.app
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import ru.moodly.app.data.AppSettings
+import ru.moodly.app.data.MoodEntry
+import ru.moodly.app.data.MoodRepository
+import ru.moodly.app.notifications.ReminderScheduler
+import java.time.LocalDate
+import java.time.LocalTime
+
+class MoodlyViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = MoodRepository(application)
+    val entries = repository.entries
+    val settings = repository.settings
+
+    init {
+        ReminderScheduler.schedule(application)
+    }
+
+    fun saveEntry(
+        date: LocalDate,
+        moodScore: Int,
+        emotions: List<String>,
+        reasons: List<String>,
+        note: String
+    ) {
+        val existing = repository.entryFor(date)
+        repository.upsert(
+            MoodEntry(
+                date = date,
+                moodScore = moodScore,
+                emotions = emotions,
+                reasons = reasons,
+                note = note.trim(),
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                time = existing?.time ?: LocalTime.now()
+            )
+        )
+    }
+
+    fun deleteEntry(date: LocalDate) {
+        repository.delete(date)
+    }
+
+    fun clearAll() {
+        repository.clearAll()
+    }
+
+    fun seedDemoData() {
+        repository.seedDemoData()
+    }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        repository.updateSettings(settings.value.copy(reminderEnabled = enabled))
+        ReminderScheduler.schedule(getApplication())
+    }
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        repository.updateSettings(
+            settings.value.copy(
+                reminderHour = hour,
+                reminderMinute = minute
+            )
+        )
+        ReminderScheduler.schedule(getApplication())
+    }
+
+    fun scheduleReminder() {
+        ReminderScheduler.schedule(getApplication())
+    }
+
+    fun showTestNotification() {
+        ReminderScheduler.showTestNotification(getApplication())
+    }
+
+    fun settingsSnapshot(): AppSettings = settings.value
+}

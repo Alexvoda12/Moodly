@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Moodly</string>
+    <string name="notification_channel_name">Ежедневное напоминание</string>
+    <string name="notification_channel_description">Мягкое напоминание отметить настроение</string>
+</resources>
