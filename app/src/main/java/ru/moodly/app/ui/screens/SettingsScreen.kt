@@ -346,6 +346,13 @@ fun SettingsScreen(
                             color = Colors.TextTertiary,
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "made by DeepDev",
+                            color = Colors.PrimaryBright,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
                 Spacer(Modifier.height(14.dp))

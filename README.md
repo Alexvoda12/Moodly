@@ -2,6 +2,7 @@
   <img src="docs/screenshots/icon.png" width="120" alt="Иконка Moodly" />
   <h1>Moodly</h1>
   <p>Трекер настроения для Android: ежедневные отметки, эмоции и причины, календарь, график и анализ месяца.</p>
+  <p><b>made by DeepDev</b></p>
 
   <p>
     <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" />
@@ -96,4 +97,4 @@ app/src/main/java/ru/moodly/app/
 
 ---
 
-Сделано с 💜 для ежедневной заботы о себе.
+made by DeepDev · Сделано с 💜 для ежедневной заботы о себе.
