@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Moodly"
 include(":app")
+include(":wear")

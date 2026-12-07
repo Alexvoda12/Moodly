@@ -2,21 +2,27 @@ package ru.moodly.app
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import ru.moodly.app.data.AppSettings
 import ru.moodly.app.data.MoodEntry
 import ru.moodly.app.data.MoodRepository
 import ru.moodly.app.notifications.ReminderScheduler
+import ru.moodly.app.sync.WearSyncManager
 import java.time.LocalDate
 import java.time.LocalTime
 
 class MoodlyViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MoodRepository(application)
+    private val wearSyncManager = runCatching {
+        WearSyncManager(application, repository, viewModelScope)
+    }.getOrNull()
     val entries = repository.entries
     val settings = repository.settings
 
     init {
         ReminderScheduler.schedule(application)
+        runCatching { wearSyncManager?.start() }
     }
 
     fun saveEntry(
@@ -34,7 +40,9 @@ class MoodlyViewModel(application: Application) : AndroidViewModel(application) 
                 emotions = emotions,
                 reasons = reasons,
                 note = note.trim(),
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                // createdAt doubles as the revision timestamp for sync. A phone edit
+                // must become newer than a watch copy, otherwise the watch would win.
+                createdAt = System.currentTimeMillis(),
                 time = existing?.time ?: LocalTime.now()
             )
         )
@@ -76,4 +84,9 @@ class MoodlyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun settingsSnapshot(): AppSettings = settings.value
+
+    override fun onCleared() {
+        wearSyncManager?.stop()
+        super.onCleared()
+    }
 }
