@@ -16,8 +16,8 @@ android {
         // Wear Compose 1.4 reads Settings.Global.reduce_motion, which is not readable
         // with targetSdk 35. 34 keeps the app compatible with Wear OS 3-5.
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1-wear"
+        versionCode = 3
+        versionName = "1.2-wear"
         vectorDrawables.useSupportLibrary = true
     }
 

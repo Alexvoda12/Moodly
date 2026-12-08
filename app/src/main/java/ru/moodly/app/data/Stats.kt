@@ -19,7 +19,9 @@ object Stats {
     }
 
     fun forMonth(entries: List<MoodEntry>, month: YearMonth): List<MoodEntry> =
-        entries.filter { YearMonth.from(it.date) == month }.sortedBy { it.date }
+        entries
+            .filter { YearMonth.from(it.date) == month }
+            .sortedWith(compareBy<MoodEntry> { it.date }.thenBy { it.time })
 
     fun average(entries: List<MoodEntry>): Float {
         if (entries.isEmpty()) return 0f
@@ -52,4 +54,21 @@ object Stats {
 
     fun topEmotions(entries: List<MoodEntry>, limit: Int = 5): List<Pair<String, Int>> =
         countItems(entries.flatMap { it.emotions }).take(limit)
+
+    /**
+     * Keeps every option, but puts the ones the user picks most often first.
+     * Options with the same count keep their original catalogue order.
+     */
+    fun orderByFrequency(
+        all: List<String>,
+        entries: List<MoodEntry>,
+        selector: (MoodEntry) -> List<String>
+    ): List<String> {
+        if (entries.isEmpty()) return all
+        val counts = entries.flatMap(selector).groupingBy { it }.eachCount()
+        return all.sortedWith(
+            compareByDescending<String> { counts[it] ?: 0 }
+                .thenBy { all.indexOf(it) }
+        )
+    }
 }

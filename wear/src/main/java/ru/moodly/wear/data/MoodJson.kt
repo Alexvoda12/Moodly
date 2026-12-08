@@ -18,6 +18,7 @@ object MoodJson {
     }
 
     fun entryToJson(entry: MoodEntry): JSONObject = JSONObject().apply {
+        put("id", entry.id)
         put("date", entry.date.toString())
         put("mood", entry.moodScore)
         put("emotions", JSONArray(entry.emotions))
@@ -41,16 +42,28 @@ object MoodJson {
     fun parseEntry(raw: String): MoodEntry? =
         runCatching { parseEntry(JSONObject(raw)) }.getOrNull()
 
-    private fun parseEntry(json: JSONObject): MoodEntry = MoodEntry(
-        date = LocalDate.parse(json.getString("date")),
-        moodScore = json.getInt("mood"),
-        emotions = json.optJSONArray("emotions").toStringList(),
-        reasons = json.optJSONArray("reasons").toStringList(),
-        note = json.optString("note"),
-        createdAt = json.optLong("createdAt", 0L),
-        time = runCatching { LocalTime.parse(json.optString("time")) }
+    private fun parseEntry(json: JSONObject): MoodEntry {
+        val date = LocalDate.parse(json.getString("date"))
+        val moodScore = json.getInt("mood")
+        val createdAt = json.optLong("createdAt", 0L)
+        val time = runCatching { LocalTime.parse(json.optString("time")) }
             .getOrDefault(LocalTime.of(20, 0))
-    )
+        val id = json.optString("id").ifBlank { legacyId(date) }
+        return MoodEntry(
+            date = date,
+            moodScore = moodScore,
+            emotions = json.optJSONArray("emotions").toStringList(),
+            reasons = json.optJSONArray("reasons").toStringList(),
+            note = json.optString("note"),
+            createdAt = createdAt,
+            time = time,
+            id = id
+        )
+    }
+
+    // Old versions stored exactly one entry per date, so the date is a stable
+    // identity that the phone and watch generate identically during migration.
+    private fun legacyId(date: LocalDate): String = "legacy-$date"
 
     private fun JSONArray?.toStringList(): List<String> {
         if (this == null) return emptyList()

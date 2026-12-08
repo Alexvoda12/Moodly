@@ -16,40 +16,49 @@ class WearMoodRepository(context: Context) {
     private val _entries = MutableStateFlow(readEntries())
     val entries: StateFlow<List<MoodEntry>> = _entries.asStateFlow()
 
-    fun entryFor(date: LocalDate): MoodEntry? = _entries.value.firstOrNull { it.date == date }
+    private val chronological =
+        compareBy<MoodEntry> { it.date }.thenBy { it.time }.thenBy { it.createdAt }
+
+    fun entriesFor(date: LocalDate): List<MoodEntry> =
+        _entries.value.filter { it.date == date }.sortedWith(chronological)
+
+    /** The latest check-in for a date. Used by the reminder and quick summaries. */
+    fun entryFor(date: LocalDate): MoodEntry? = entriesFor(date).lastOrNull()
+
+    fun entryById(id: String): MoodEntry? = _entries.value.firstOrNull { it.id == id }
 
     fun upsert(entry: MoodEntry) {
         val updated = _entries.value
-            .filterNot { it.date == entry.date }
+            .filterNot { it.id == entry.id }
             .plus(entry)
-            .sortedBy { it.date }
+            .sortedWith(chronological)
         _entries.value = updated
         writeEntries(updated)
     }
 
     /**
-     * Merges a snapshot from the phone. Dates are the identity of an entry, and the
-     * newest createdAt wins. Empty details in the newest entry are filled from the
-     * older copy so a quick watch check-in does not erase phone notes.
+     * Merges a snapshot from the phone. Entry ids are the identity, and the newest
+     * createdAt wins. Empty details in the newest entry are filled from the older
+     * copy so a quick watch check-in does not erase phone notes.
      */
     fun mergeFromPhone(incoming: List<MoodEntry>) {
         if (incoming.isEmpty()) return
-        val merged = _entries.value.associateBy { it.date }.toMutableMap()
+        val merged = _entries.value.associateBy { it.id }.toMutableMap()
         incoming.forEach { remote ->
-            val local = merged[remote.date]
+            val local = merged[remote.id]
             if (local == null) {
-                merged[remote.date] = remote
+                merged[remote.id] = remote
             } else {
                 val newer = if (remote.createdAt >= local.createdAt) remote else local
                 val older = if (newer === remote) local else remote
-                merged[remote.date] = newer.copy(
+                merged[remote.id] = newer.copy(
                     emotions = newer.emotions.ifEmpty { older.emotions },
                     reasons = newer.reasons.ifEmpty { older.reasons },
                     note = newer.note.ifBlank { older.note }
                 )
             }
         }
-        val updated = merged.values.sortedBy { it.date }
+        val updated = merged.values.sortedWith(chronological)
         if (updated != _entries.value) {
             _entries.value = updated
             writeEntries(updated)

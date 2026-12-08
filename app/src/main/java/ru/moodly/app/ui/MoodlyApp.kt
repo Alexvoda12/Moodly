@@ -60,6 +60,8 @@ fun MoodlyApp(
     var currentTab by rememberSaveable { mutableStateOf("today") }
     var showCheckIn by rememberSaveable { mutableStateOf(false) }
     var checkInEpoch by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    var checkInEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var checkInDraftKey by rememberSaveable { mutableStateOf(0L) }
     var calendarMonthEpoch by rememberSaveable {
         mutableStateOf(YearMonth.now().atDay(1).toEpochDay())
     }
@@ -94,6 +96,8 @@ fun MoodlyApp(
     LaunchedEffect(openCheckInRequest) {
         if (openCheckInRequest) {
             checkInEpoch = LocalDate.now().toEpochDay()
+            checkInEntryId = null
+            checkInDraftKey += 1
             showCheckIn = true
             onCheckInRequestConsumed()
         }
@@ -105,10 +109,19 @@ fun MoodlyApp(
         if (showCheckIn) {
             CheckInScreen(
                 date = checkInDate,
-                existing = entries.firstOrNull { it.date == checkInDate },
+                existing = checkInEntryId?.let { id -> entries.firstOrNull { it.id == id } },
+                entries = entries,
+                draftKey = checkInDraftKey,
                 onClose = { showCheckIn = false },
                 onSave = { score, emotions, reasons, note ->
-                    viewModel.saveEntry(checkInDate, score, emotions, reasons, note)
+                    viewModel.saveEntry(
+                        date = checkInDate,
+                        moodScore = score,
+                        emotions = emotions,
+                        reasons = reasons,
+                        note = note,
+                        entryId = checkInEntryId
+                    )
                     showCheckIn = false
                 }
             )
@@ -151,14 +164,18 @@ fun MoodlyApp(
                             },
                             onSelectDate = { calendarSelectedEpoch = it.toEpochDay() },
                             onAddForDate = {
+                                checkInEntryId = null
                                 checkInEpoch = it.toEpochDay()
+                                checkInDraftKey += 1
                                 showCheckIn = true
                             },
-                            onEdit = {
-                                checkInEpoch = it.toEpochDay()
+                            onEdit = { entry ->
+                                checkInEntryId = entry.id
+                                checkInEpoch = entry.date.toEpochDay()
+                                checkInDraftKey += 1
                                 showCheckIn = true
                             },
-                            onDelete = { viewModel.deleteEntry(it) }
+                            onDelete = { entry -> viewModel.deleteEntry(entry.id) }
                         )
     
                         "analysis" -> AnalysisScreen(entries = entries)
@@ -214,12 +231,16 @@ fun MoodlyApp(
                             reminderEnabled = settings.reminderEnabled,
                             reminderHour = settings.reminderHour,
                             reminderMinute = settings.reminderMinute,
-                            onOpenCheckIn = {
+                            onAddToday = {
+                                checkInEntryId = null
                                 checkInEpoch = LocalDate.now().toEpochDay()
+                                checkInDraftKey += 1
                                 showCheckIn = true
                             },
-                            onEditToday = {
-                                checkInEpoch = LocalDate.now().toEpochDay()
+                            onEditEntry = { entry ->
+                                checkInEntryId = entry.id
+                                checkInEpoch = entry.date.toEpochDay()
+                                checkInDraftKey += 1
                                 showCheckIn = true
                             },
                             onOpenEntry = { date ->

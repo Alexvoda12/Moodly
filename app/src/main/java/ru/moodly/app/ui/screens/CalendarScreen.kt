@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,15 +76,17 @@ fun CalendarScreen(
     onMonthChange: (YearMonth) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onAddForDate: (LocalDate) -> Unit,
-    onEdit: (LocalDate) -> Unit,
-    onDelete: (LocalDate) -> Unit
+    onEdit: (MoodEntry) -> Unit,
+    onDelete: (MoodEntry) -> Unit
 ) {
     val today = LocalDate.now()
     val monthEntries = Stats.forMonth(entries, month)
-    val selectedEntry = entries.firstOrNull { it.date == selectedDate }
+    val selectedEntries = entries
+        .filter { it.date == selectedDate }
+        .sortedWith(compareByDescending<MoodEntry> { it.time }.thenByDescending { it.createdAt })
     val average = Stats.averageText(monthEntries).replace('.', ',')
     val streak = Stats.currentStreak(entries, today)
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var entryToDelete by remember { mutableStateOf<MoodEntry?>(null) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
 
     Column(
@@ -204,12 +207,12 @@ fun CalendarScreen(
         Spacer(Modifier.height(22.dp))
         SelectedDayCard(
             date = selectedDate,
-            entry = selectedEntry,
+            entries = selectedEntries,
             today = today,
-            time = selectedEntry?.time?.format(timeFormatter),
+            timeFormatter = timeFormatter,
             onAdd = { onAddForDate(selectedDate) },
-            onEdit = { onEdit(selectedDate) },
-            onDelete = { showDeleteDialog = true }
+            onEdit = onEdit,
+            onDelete = { entryToDelete = it }
         )
 
         Spacer(Modifier.height(26.dp))
@@ -250,31 +253,33 @@ fun CalendarScreen(
         }
     }
 
-    if (showDeleteDialog) {
+    val pendingDelete = entryToDelete
+    if (pendingDelete != null) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { entryToDelete = null },
             containerColor = Colors.CardElevated,
             titleContentColor = Colors.TextPrimary,
             textContentColor = Colors.TextSecondary,
             title = { Text("Удалить отметку?") },
             text = {
                 Text(
-                    "Запись за ${RussianDates.dayMonth(selectedDate)} будет удалена. " +
+                    "Запись за ${RussianDates.dayMonth(pendingDelete.date)} в " +
+                        "${pendingDelete.time.format(timeFormatter)} будет удалена. " +
                         "Это действие нельзя отменить."
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDelete(selectedDate)
-                        showDeleteDialog = false
+                        onDelete(pendingDelete)
+                        entryToDelete = null
                     }
                 ) {
                     Text("Удалить", color = Colors.Danger)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(onClick = { entryToDelete = null }) {
                     Text("Отмена", color = Colors.TextTertiary)
                 }
             }
@@ -331,7 +336,10 @@ private fun CalendarGrid(
                     if (date == null) {
                         Spacer(Modifier.weight(1f).height(58.dp))
                     } else {
-                        val entry = entries.firstOrNull { it.date == date }
+                        val dayEntries = entries.filter { it.date == date }
+                        val entry = dayEntries.maxWithOrNull(
+                            compareBy<MoodEntry> { it.time }.thenBy { it.createdAt }
+                        )
                         val isSelected = date == selectedDate
                         val isToday = date == today
                         val isFuture = date.isAfter(today)
@@ -360,16 +368,27 @@ private fun CalendarGrid(
                                 .padding(vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                color = when {
-                                    isSelected -> Colors.TextPrimary
-                                    isFuture -> Colors.TextTertiary.copy(alpha = 0.45f)
-                                    else -> Colors.TextSecondary
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = date.dayOfMonth.toString(),
+                                    color = when {
+                                        isSelected -> Colors.TextPrimary
+                                        isFuture -> Colors.TextTertiary.copy(alpha = 0.45f)
+                                        else -> Colors.TextSecondary
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                if (dayEntries.size > 1) {
+                                    Spacer(Modifier.width(2.dp))
+                                    Text(
+                                        text = "×${dayEntries.size}",
+                                        color = Colors.PrimaryBright,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 8.sp
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(5.dp))
                             if (entry != null) {
                                 MoodFace(mood = entry.mood, size = 18.dp)
@@ -392,12 +411,12 @@ private fun CalendarGrid(
 @Composable
 private fun SelectedDayCard(
     date: LocalDate,
-    entry: MoodEntry?,
+    entries: List<MoodEntry>,
     today: LocalDate,
-    time: String?,
+    timeFormatter: DateTimeFormatter,
     onAdd: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onEdit: (MoodEntry) -> Unit,
+    onDelete: (MoodEntry) -> Unit
 ) {
     MoodlyCard(
         modifier = Modifier.fillMaxWidth(),
@@ -419,18 +438,18 @@ private fun SelectedDayCard(
                         style = MaterialTheme.typography.titleLarge
                     )
                 }
-                if (entry != null) {
+                if (entries.isNotEmpty()) {
                     SmallTag(
-                        text = entry.mood.shortTitle,
-                        color = Colors.moodColor(entry.mood)
+                        text = "${entries.size} ${RussianDates.pluralEntries(entries.size)}",
+                        color = Colors.PrimaryBright
                     )
                 }
             }
             Spacer(Modifier.height(16.dp))
 
-            if (entry == null) {
+            if (entries.isEmpty()) {
                 EmptyState(
-                    title = if (date.isAfter(today)) "Этот день ещё впереди" else "Нет отметки за этот день",
+                    title = if (date.isAfter(today)) "Этот день ещё впереди" else "Нет отметок за этот день",
                     text = if (date.isAfter(today)) {
                         "Вернитесь сюда, когда день наступит."
                     } else {
@@ -447,113 +466,155 @@ private fun SelectedDayCard(
                     )
                 }
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MoodFaceBadge(mood = entry.mood, size = 68.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = entry.mood.title,
-                            color = Colors.TextPrimary,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        if (time != null) {
-                            Text(
-                                text = "Отмечено в $time",
-                                color = Colors.TextTertiary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                entries.forEachIndexed { index, entry ->
+                    EntryBlock(
+                        entry = entry,
+                        time = entry.time.format(timeFormatter),
+                        onEdit = { onEdit(entry) },
+                        onDelete = { onDelete(entry) }
+                    )
+                    if (index != entries.lastIndex) {
+                        Spacer(Modifier.height(16.dp))
+                        HDivider()
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
-                if (entry.emotions.isNotEmpty()) {
+                if (!date.isAfter(today)) {
                     Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = "ЭМОЦИИ",
-                        color = Colors.TextTertiary,
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 1.2.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        entry.emotions.forEach {
-                            SmallTag(
-                                text = it,
-                                color = Colors.moodColor(entry.mood)
-                            )
-                        }
-                    }
-                }
-                if (entry.reasons.isNotEmpty()) {
+                    HDivider()
                     Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "ПРИЧИНЫ",
-                        color = Colors.TextTertiary,
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 1.2.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        entry.reasons.forEach {
-                            SmallTag(text = it, color = Colors.PrimaryBright)
-                        }
-                    }
-                }
-                if (entry.note.isNotBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Colors.CardSoft)
-                            .padding(14.dp)
-                    ) {
-                        Text(
-                            text = "«${entry.note}»",
-                            color = Colors.TextSecondary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                HDivider()
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton(
-                        text = "Изменить",
-                        onClick = onEdit,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Rounded.Edit
+                        text = "Добавить ещё",
+                        onClick = onAdd,
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Rounded.Add
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Colors.Danger.copy(alpha = 0.09f))
-                            .border(1.dp, Colors.Danger.copy(alpha = 0.15f), CircleShape)
-                            .clickable(onClick = onDelete),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Удалить",
-                            tint = Colors.Danger,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryBlock(
+    entry: MoodEntry,
+    time: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MoodFaceBadge(mood = entry.mood, size = 56.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.mood.title,
+                    color = Colors.TextPrimary,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Отмечено в $time",
+                    color = Colors.TextTertiary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            EntryAction(
+                icon = Icons.Rounded.Edit,
+                description = "Изменить",
+                tint = Colors.TextSecondary,
+                onClick = onEdit
+            )
+            Spacer(Modifier.width(6.dp))
+            EntryAction(
+                icon = Icons.Rounded.Delete,
+                description = "Удалить",
+                tint = Colors.Danger,
+                onClick = onDelete
+            )
+        }
+        EntryTags(
+            label = "ЭМОЦИИ",
+            items = entry.emotions,
+            color = Colors.moodColor(entry.mood)
+        )
+        EntryTags(
+            label = "ПРИЧИНЫ",
+            items = entry.reasons,
+            color = Colors.PrimaryBright
+        )
+        if (entry.note.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Colors.CardSoft)
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = "«${entry.note}»",
+                    color = Colors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryTags(
+    label: String,
+    items: List<String>,
+    color: Color
+) {
+    if (items.isNotEmpty()) {
+        Spacer(Modifier.height(13.dp))
+        Text(
+            text = label,
+            color = Colors.TextTertiary,
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 1.2.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(7.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            items.forEach {
+                SmallTag(text = it, color = color)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryAction(
+    icon: ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.09f))
+            .border(1.dp, tint.copy(alpha = 0.15f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(17.dp)
+        )
     }
 }
 

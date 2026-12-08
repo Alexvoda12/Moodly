@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Whatshot
@@ -63,21 +64,26 @@ fun TodayScreen(
     reminderEnabled: Boolean,
     reminderHour: Int,
     reminderMinute: Int,
-    onOpenCheckIn: () -> Unit,
-    onEditToday: () -> Unit,
+    onAddToday: () -> Unit,
+    onEditEntry: (MoodEntry) -> Unit,
     onOpenEntry: (LocalDate) -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenAnalysis: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val today = LocalDate.now()
-    val todayEntry = entries.firstOrNull { it.date == today }
+    val todayEntries = entries
+        .filter { it.date == today }
+        .sortedWith(compareByDescending<MoodEntry> { it.time }.thenByDescending { it.createdAt })
+    val todayEntry = todayEntries.firstOrNull()
     val monthEntries = Stats.forMonth(entries, YearMonth.from(today))
     val average = Stats.averageText(monthEntries).replace('.', ',')
     val averageMood = Stats.averageMood(monthEntries)
     val streak = Stats.currentStreak(entries, today)
     val weekDates = RussianDates.weekDates(today)
-    val recent = entries.sortedByDescending { it.date }.take(3)
+    val recent = entries
+        .sortedWith(compareByDescending<MoodEntry> { it.date }.thenByDescending { it.time })
+        .take(5)
     val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
     Column(
@@ -95,12 +101,14 @@ fun TodayScreen(
         Spacer(Modifier.height(20.dp))
 
         if (todayEntry == null) {
-            TodayHeroEmpty(onOpenCheckIn = onOpenCheckIn)
+            TodayHeroEmpty(onOpenCheckIn = onAddToday)
         } else {
             TodayHeroFilled(
                 entry = todayEntry,
                 time = todayEntry.time.format(timeFormatter),
-                onEdit = onEditToday
+                count = todayEntries.size,
+                onEdit = { onEditEntry(todayEntry) },
+                onAdd = onAddToday
             )
         }
 
@@ -116,7 +124,10 @@ fun TodayScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             weekDates.forEach { date ->
-                val entry = entries.firstOrNull { it.date == date }
+                val dayEntries = entries.filter { it.date == date }
+                val entry = dayEntries.maxWithOrNull(
+                    compareBy<MoodEntry> { it.time }.thenBy { it.createdAt }
+                )
                 val isToday = date == today
                 Column(
                     modifier = Modifier
@@ -266,6 +277,7 @@ fun TodayScreen(
                     recent.forEachIndexed { index, entry ->
                         RecentEntryRow(
                             entry = entry,
+                            time = entry.time.format(timeFormatter),
                             onClick = { onOpenEntry(entry.date) }
                         )
                         if (index != recent.lastIndex) {
@@ -299,6 +311,7 @@ private fun TodayHeroEmpty(onOpenCheckIn: () -> Unit) {
                 )
             )
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(32.dp))
+            .clickable(onClick = onOpenCheckIn)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
@@ -359,7 +372,13 @@ private fun TodayHeroEmpty(onOpenCheckIn: () -> Unit) {
 }
 
 @Composable
-private fun TodayHeroFilled(entry: MoodEntry, time: String, onEdit: () -> Unit) {
+private fun TodayHeroFilled(
+    entry: MoodEntry,
+    time: String,
+    count: Int,
+    onEdit: () -> Unit,
+    onAdd: () -> Unit
+) {
     val color = Colors.moodColor(entry.mood)
     Box(
         modifier = Modifier
@@ -430,6 +449,41 @@ private fun TodayHeroFilled(entry: MoodEntry, time: String, onEdit: () -> Unit) 
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.height(14.dp))
+            HDivider()
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$count ${RussianDates.pluralEntries(count)} сегодня",
+                    color = Colors.TextTertiary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onAdd)
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = Colors.PrimaryBright,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Добавить ещё",
+                        color = Colors.PrimaryBright,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
@@ -489,7 +543,7 @@ private fun InsightCard(monthEntries: List<MoodEntry>) {
 }
 
 @Composable
-private fun RecentEntryRow(entry: MoodEntry, onClick: () -> Unit) {
+private fun RecentEntryRow(entry: MoodEntry, time: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -501,7 +555,7 @@ private fun RecentEntryRow(entry: MoodEntry, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = RussianDates.relativeDay(entry.date),
+                text = "${RussianDates.relativeDay(entry.date)} · $time",
                 color = Colors.TextPrimary,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold

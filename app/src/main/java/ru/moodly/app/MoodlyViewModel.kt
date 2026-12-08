@@ -10,6 +10,7 @@ import ru.moodly.app.notifications.ReminderScheduler
 import ru.moodly.app.sync.WearSyncManager
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.UUID
 
 class MoodlyViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -30,12 +31,13 @@ class MoodlyViewModel(application: Application) : AndroidViewModel(application) 
         moodScore: Int,
         emotions: List<String>,
         reasons: List<String>,
-        note: String
+        note: String,
+        entryId: String? = null
     ) {
-        val existing = repository.entryFor(date)
+        val existing = entryId?.let(repository::entryById)
         repository.upsert(
             MoodEntry(
-                date = date,
+                date = existing?.date ?: date,
                 moodScore = moodScore,
                 emotions = emotions,
                 reasons = reasons,
@@ -43,13 +45,14 @@ class MoodlyViewModel(application: Application) : AndroidViewModel(application) 
                 // createdAt doubles as the revision timestamp for sync. A phone edit
                 // must become newer than a watch copy, otherwise the watch would win.
                 createdAt = System.currentTimeMillis(),
-                time = existing?.time ?: LocalTime.now()
+                time = existing?.time ?: LocalTime.now(),
+                id = existing?.id ?: UUID.randomUUID().toString()
             )
         )
     }
 
-    fun deleteEntry(date: LocalDate) {
-        repository.delete(date)
+    fun deleteEntry(id: String) {
+        repository.delete(id)
     }
 
     fun clearAll() {

@@ -19,19 +19,28 @@ class MoodRepository(context: Context) {
     private val _settings = MutableStateFlow(readSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    fun entryFor(date: LocalDate): MoodEntry? = _entries.value.firstOrNull { it.date == date }
+    private val chronological =
+        compareBy<MoodEntry> { it.date }.thenBy { it.time }.thenBy { it.createdAt }
+
+    fun entriesFor(date: LocalDate): List<MoodEntry> =
+        _entries.value.filter { it.date == date }.sortedWith(chronological)
+
+    /** The latest check-in for a date. Used by the reminder and quick summaries. */
+    fun entryFor(date: LocalDate): MoodEntry? = entriesFor(date).lastOrNull()
+
+    fun entryById(id: String): MoodEntry? = _entries.value.firstOrNull { it.id == id }
 
     fun upsert(entry: MoodEntry) {
         val updated = _entries.value
-            .filterNot { it.date == entry.date }
+            .filterNot { it.id == entry.id }
             .plus(entry)
-            .sortedBy { it.date }
+            .sortedWith(chronological)
         _entries.value = updated
         writeEntries(updated)
     }
 
-    fun delete(date: LocalDate) {
-        val updated = _entries.value.filterNot { it.date == date }
+    fun delete(id: String) {
+        val updated = _entries.value.filterNot { it.id == id }
         _entries.value = updated
         writeEntries(updated)
     }
@@ -55,7 +64,8 @@ class MoodRepository(context: Context) {
      * do not have an entry yet, so it is safe to use after a few real check-ins.
      */
     fun seedDemoData() {
-        val existing = _entries.value.associateBy { it.date }.toMutableMap()
+        val existingDates = _entries.value.map { it.date }.toSet()
+        val entries = _entries.value.toMutableList()
         val today = LocalDate.now()
         val positive = listOf(
             "Радость", "Спокойствие", "Благодарность", "Уверенность", "Вдохновение",
@@ -92,7 +102,7 @@ class MoodRepository(context: Context) {
         )
         for (daysAgo in 45 downTo 0) {
             val date = today.minusDays(daysAgo.toLong())
-            if (existing.containsKey(date)) continue
+            if (date in existingDates) continue
             val day = date.dayOfMonth
             var score = pattern[(day - 1) % pattern.size]
             if (date == today) score = 4
@@ -112,7 +122,7 @@ class MoodRepository(context: Context) {
                 listOf(hardReasons[(day * 2) % hardReasons.size], hardReasons[(day * 3 + 2) % hardReasons.size])
                     .distinct()
             }
-            existing[date] = MoodEntry(
+            entries += MoodEntry(
                 date = date,
                 moodScore = score,
                 emotions = emotions,
@@ -123,7 +133,7 @@ class MoodRepository(context: Context) {
                 time = LocalTime.of(19, 30)
             )
         }
-        val updated = existing.values.sortedBy { it.date }
+        val updated = entries.sortedWith(chronological)
         _entries.value = updated
         writeEntries(updated)
     }
@@ -135,16 +145,21 @@ class MoodRepository(context: Context) {
             buildList {
                 for (i in 0 until array.length()) {
                     val json = array.getJSONObject(i)
+                    val date = LocalDate.parse(json.getString("date"))
+                    val moodScore = json.getInt("mood")
+                    val createdAt = json.optLong("createdAt")
+                    val time = runCatching { LocalTime.parse(json.getString("time")) }
+                        .getOrDefault(LocalTime.of(20, 0))
                     add(
                         MoodEntry(
-                            date = LocalDate.parse(json.getString("date")),
-                            moodScore = json.getInt("mood"),
+                            date = date,
+                            moodScore = moodScore,
                             emotions = json.optJSONArray("emotions").toStringList(),
                             reasons = json.optJSONArray("reasons").toStringList(),
                             note = json.optString("note"),
-                            createdAt = json.optLong("createdAt"),
-                            time = runCatching { LocalTime.parse(json.getString("time")) }
-                                .getOrDefault(LocalTime.of(20, 0))
+                            createdAt = createdAt,
+                            time = time,
+                            id = json.optString("id").ifBlank { "legacy-$date" }
                         )
                     )
                 }
@@ -157,6 +172,7 @@ class MoodRepository(context: Context) {
         entries.forEach { entry ->
             array.put(
                 JSONObject().apply {
+                    put("id", entry.id)
                     put("date", entry.date.toString())
                     put("mood", entry.moodScore)
                     put("emotions", JSONArray(entry.emotions))

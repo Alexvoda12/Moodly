@@ -82,7 +82,11 @@ class WearSyncManager(
         // Keep the payload well below the 100 KB Data Layer limit. The watch only
         // needs recent history, while the phone keeps the complete list locally.
         var snapshot = entries
-            .sortedBy { it.date }
+            .sortedWith(
+                compareBy<MoodEntry> { it.date }
+                    .thenBy { it.time }
+                    .thenBy { it.createdAt }
+            )
             .takeLast(MAX_SNAPSHOT_ENTRIES)
             .map { entry ->
                 if (entry.note.length > MAX_NOTE_CHARS) {
@@ -122,7 +126,7 @@ class WearSyncManager(
             PhoneMoodJson.parseEntry(payload.toString(Charsets.UTF_8))
         }.getOrNull() ?: return
 
-        val local = repository.entryFor(remote.date)
+        val local = repository.entryById(remote.id)
         val merged = if (local == null) {
             remote
         } else if (remote.createdAt >= local.createdAt) {

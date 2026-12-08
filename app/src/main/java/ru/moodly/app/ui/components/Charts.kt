@@ -24,10 +24,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.moodly.app.data.Mood
 import ru.moodly.app.data.MoodEntry
 import ru.moodly.app.ui.theme.Colors
 import java.time.YearMonth
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 @Composable
 fun MoodLineChart(
@@ -38,6 +40,14 @@ fun MoodLineChart(
     val monthEntries = entries
         .filter { YearMonth.from(it.date) == month }
         .sortedBy { it.date.dayOfMonth }
+    // Several check-ins can share a day. The chart shows one point per day, using
+    // the day's average mood, so a busy day does not turn into a vertical stack.
+    val dailyAverages = monthEntries
+        .groupBy { it.date.dayOfMonth }
+        .toSortedMap()
+        .map { (day, dayEntries) ->
+            day to dayEntries.map { it.moodScore }.average().toFloat()
+        }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -59,7 +69,7 @@ fun MoodLineChart(
             }
             Spacer(Modifier.width(4.dp))
             Box(modifier = Modifier.weight(1f).height(162.dp)) {
-                if (monthEntries.isEmpty()) {
+                if (dailyAverages.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().height(162.dp)) {
                         EmptyState(
                             title = "Пока нет данных",
@@ -76,18 +86,20 @@ fun MoodLineChart(
                         val height = bottom - top
                         val daysInMonth = max(month.lengthOfMonth(), 2)
                         fun x(day: Int): Float = left + (day - 1).toFloat() / (daysInMonth - 1) * width
-                        fun y(score: Int): Float = bottom - (score - 1).toFloat() / 4f * height
+                        fun y(score: Float): Float = bottom - (score - 1f) / 4f * height
 
                         for (score in 1..5) {
                             drawLine(
                                 color = Colors.Divider,
-                                start = Offset(left, y(score)),
-                                end = Offset(right, y(score)),
+                                start = Offset(left, y(score.toFloat())),
+                                end = Offset(right, y(score.toFloat())),
                                 strokeWidth = 1.dp.toPx()
                             )
                         }
 
-                        val points = monthEntries.map { Offset(x(it.date.dayOfMonth), y(it.moodScore)) }
+                        val points = dailyAverages.map { (day, average) ->
+                            Offset(x(day), y(average))
+                        }
                         if (points.size > 1) {
                             val fillPath = Path().apply {
                                 moveTo(points.first().x, bottom)
@@ -136,14 +148,16 @@ fun MoodLineChart(
                         val avg = monthEntries.sumOf { it.moodScore }.toFloat() / monthEntries.size
                         drawLine(
                             color = Colors.Mint.copy(alpha = 0.5f),
-                            start = Offset(left, y(avg.toInt().coerceIn(1, 5))),
-                            end = Offset(right, y(avg.toInt().coerceIn(1, 5))),
+                            start = Offset(left, y(avg)),
+                            end = Offset(right, y(avg)),
                             strokeWidth = 1.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 7f))
                         )
 
                         points.forEachIndexed { index, point ->
-                            val mood = monthEntries[index].mood
+                            val mood = Mood.fromScore(
+                                dailyAverages[index].second.roundToInt().coerceIn(1, 5)
+                            )
                             drawCircle(color = Colors.Background, radius = 5.8.dp.toPx(), center = point)
                             drawCircle(
                                 color = Colors.moodColor(mood),

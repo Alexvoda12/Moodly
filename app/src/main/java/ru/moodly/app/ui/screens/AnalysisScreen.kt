@@ -92,8 +92,12 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
     val topGoodEmotions = Stats.topEmotions(goodDays).take(4)
     val topHardReasons = Stats.topReasons(difficultDays).take(4)
     val topHardEmotions = Stats.topEmotions(difficultDays).take(4)
-    val bestDay = monthEntries.maxWithOrNull(compareBy<MoodEntry> { it.moodScore }.thenBy { it.date })
-    val worstDay = monthEntries.minWithOrNull(compareBy<MoodEntry> { it.moodScore }.thenBy { it.date })
+    val bestDay = monthEntries.maxWithOrNull(
+        compareBy<MoodEntry> { it.moodScore }.thenBy { it.date }.thenBy { it.time }
+    )
+    val worstDay = monthEntries.minWithOrNull(
+        compareBy<MoodEntry> { it.moodScore }.thenBy { it.date }.thenBy { it.time }
+    )
     val isCurrentMonth = month == YearMonth.now()
     val monthName = RussianDates.monthsGenitive[month.monthValue - 1]
     val context = LocalContext.current
@@ -116,7 +120,7 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
             append("Сложных дней почти не было — сохраняйте то, что помогает держаться на плаву. ")
         }
         if (bestDay != null) {
-            append("Самый светлый день — ${RussianDates.dayMonth(bestDay.date)}.")
+            append("Самый светлый момент — ${RussianDates.dayMonth(bestDay.date)} в ${shortTime(bestDay)}.")
         }
     }
 
@@ -225,8 +229,8 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
         SectionHeader(title = "Что влияло на настроение")
         Spacer(Modifier.height(12.dp))
         ImpactCard(
-            title = "В хорошие дни",
-            subtitle = if (goodDays.isEmpty()) "Пока не было дней с настроением выше «хорошо»" else "Больше всего радовали",
+            title = "В хорошие моменты",
+            subtitle = if (goodDays.isEmpty()) "Пока не было отметок выше «хорошо»" else "Больше всего радовали",
             reasons = topGoodReasons,
             emotions = topGoodEmotions,
             color = Colors.moodGood,
@@ -234,8 +238,8 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
         )
         Spacer(Modifier.height(10.dp))
         ImpactCard(
-            title = "В сложные дни",
-            subtitle = if (difficultDays.isEmpty()) "Сложных дней почти не было — отличный результат" else "Чаще всего тревожило",
+            title = "В сложные моменты",
+            subtitle = if (difficultDays.isEmpty()) "Сложных отметок почти не было — отличный результат" else "Чаще всего тревожило",
             reasons = topHardReasons,
             emotions = topHardEmotions,
             color = Colors.moodBad,
@@ -244,7 +248,7 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
 
         if (bestDay != null && worstDay != null) {
             Spacer(Modifier.height(26.dp))
-            SectionHeader(title = "Дни месяца")
+            SectionHeader(title = "Моменты месяца")
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -307,8 +311,8 @@ fun AnalysisScreen(entries: List<MoodEntry>) {
                 if (bestDay != null && worstDay != null) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Самый трудный день — ${RussianDates.dayMonth(worstDay.date)}. " +
-                            "Это нормально: один день не определяет месяц.",
+                        text = "Самый трудный момент — ${RussianDates.dayMonth(worstDay.date)} " +
+                            "в ${shortTime(worstDay)}. Это нормально: одна отметка не определяет месяц.",
                         color = Colors.TextTertiary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -648,7 +652,7 @@ private fun ExtremeDayCard(
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text(
-                        text = RussianDates.dayMonth(entry.date),
+                        text = "${RussianDates.dayMonth(entry.date)} · ${shortTime(entry)}",
                         color = Colors.TextPrimary,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
@@ -702,3 +706,6 @@ private fun AnalysisMonthArrow(
 private fun formatDelta(delta: Float): String {
     return String.format(Locale.getDefault(), "%.1f", kotlin.math.abs(delta)).replace('.', ',')
 }
+
+private fun shortTime(entry: MoodEntry): String =
+    String.format(Locale.getDefault(), "%02d:%02d", entry.time.hour, entry.time.minute)

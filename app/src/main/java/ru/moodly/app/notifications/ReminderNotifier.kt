@@ -47,6 +47,9 @@ object ReminderNotifier {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
+            // The watch posts its own local reminder, so mirroring the phone one
+            // would produce two identical notifications on the wrist.
+            .setLocalOnly(true)
             .build()
 
         try {

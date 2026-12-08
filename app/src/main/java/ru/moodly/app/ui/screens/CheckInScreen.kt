@@ -58,6 +58,7 @@ import ru.moodly.app.data.Mood
 import ru.moodly.app.data.MoodEntry
 import ru.moodly.app.data.Reasons
 import ru.moodly.app.data.RussianDates
+import ru.moodly.app.data.Stats
 import ru.moodly.app.ui.components.HDivider
 import ru.moodly.app.ui.components.MoodChip
 import ru.moodly.app.ui.components.MoodFace
@@ -72,18 +73,27 @@ import java.time.LocalDate
 fun CheckInScreen(
     date: LocalDate,
     existing: MoodEntry?,
+    entries: List<MoodEntry>,
+    draftKey: Long,
     onClose: () -> Unit,
     onSave: (Int, List<String>, List<String>, String) -> Unit
 ) {
-    var step by rememberSaveable(date.toEpochDay()) { mutableIntStateOf(0) }
-    var moodScore by rememberSaveable(date.toEpochDay()) { mutableIntStateOf(existing?.moodScore ?: 0) }
-    val selectedEmotions = remember(date.toEpochDay()) {
+    val orderedEmotions = remember(entries) {
+        Stats.orderByFrequency(Emotions.all, entries) { it.emotions }
+    }
+    val orderedReasons = remember(entries) {
+        Stats.orderByFrequency(Reasons.all, entries) { it.reasons }
+    }
+    val stateKey = existing?.let { "edit-${it.id}-$draftKey" } ?: "new-$draftKey"
+    var step by rememberSaveable(stateKey) { mutableIntStateOf(0) }
+    var moodScore by rememberSaveable(stateKey) { mutableIntStateOf(existing?.moodScore ?: 0) }
+    val selectedEmotions = remember(stateKey) {
         mutableStateListOf<String>().apply { addAll(existing?.emotions.orEmpty()) }
     }
-    val selectedReasons = remember(date.toEpochDay()) {
+    val selectedReasons = remember(stateKey) {
         mutableStateListOf<String>().apply { addAll(existing?.reasons.orEmpty()) }
     }
-    var note by rememberSaveable(date.toEpochDay()) { mutableStateOf(existing?.note.orEmpty()) }
+    var note by rememberSaveable(stateKey) { mutableStateOf(existing?.note.orEmpty()) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
@@ -208,6 +218,7 @@ fun CheckInScreen(
                     onSelect = { moodScore = it }
                 )
                 1 -> EmotionStep(
+                    options = orderedEmotions,
                     selected = selectedEmotions,
                     onToggle = { emotion ->
                         if (emotion in selectedEmotions) selectedEmotions.remove(emotion)
@@ -215,6 +226,7 @@ fun CheckInScreen(
                     }
                 )
                 else -> ReasonStep(
+                    options = orderedReasons,
                     selected = selectedReasons,
                     onToggle = { reason ->
                         if (reason in selectedReasons) selectedReasons.remove(reason)
@@ -292,9 +304,11 @@ fun CheckInScreen(
             title = { Text("Как это работает?") },
             text = {
                 Text(
-                    "Отмечайте настроение, эмоции и возможные причины раз в день. " +
-                        "В календаре и анализе Moodly соберёт историю, покажет график и поможет " +
-                        "заметить, что чаще всего влияет на ваше состояние. Это не медицинский инструмент."
+                    "Отмечайте настроение, эмоции и возможные причины столько раз в день, " +
+                        "сколько нужно: утром, днём или вечером. Каждая отметка сохраняется отдельно " +
+                        "со своим временем. В календаре и анализе Moodly соберёт историю, покажет " +
+                        "график и поможет заметить, что чаще всего влияет на ваше состояние. " +
+                        "Это не медицинский инструмент."
                 )
             },
             confirmButton = {
@@ -391,7 +405,11 @@ private fun MoodOptionRow(mood: Mood, selected: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmotionStep(selected: List<String>, onToggle: (String) -> Unit) {
+private fun EmotionStep(
+    options: List<String>,
+    selected: List<String>,
+    onToggle: (String) -> Unit
+) {
     MoodlyCard(
         modifier = Modifier.fillMaxWidth(),
         padding = androidx.compose.foundation.layout.PaddingValues(20.dp)
@@ -414,7 +432,7 @@ private fun EmotionStep(selected: List<String>, onToggle: (String) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Emotions.all.forEach { emotion ->
+                options.forEach { emotion ->
                     MoodChip(
                         text = emotion,
                         selected = emotion in selected,
@@ -437,6 +455,7 @@ private fun EmotionStep(selected: List<String>, onToggle: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReasonStep(
+    options: List<String>,
     selected: List<String>,
     onToggle: (String) -> Unit,
     note: String,
@@ -464,7 +483,7 @@ private fun ReasonStep(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Reasons.all.forEach { reason ->
+                options.forEach { reason ->
                     MoodChip(
                         text = reason,
                         selected = reason in selected,

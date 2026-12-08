@@ -100,7 +100,7 @@ class WearSyncManager(
 
     fun publishEntry(entry: MoodEntry) {
         val request = PutDataMapRequest
-            .create(PATH_WATCH_ENTRY_PREFIX + entry.createdAt)
+            .create(PATH_WATCH_ENTRY_PREFIX + entry.id)
             .apply {
                 dataMap.putByteArray(
                     "payload",

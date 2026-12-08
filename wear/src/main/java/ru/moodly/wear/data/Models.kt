@@ -2,6 +2,7 @@ package ru.moodly.wear.data
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.UUID
 
 enum class Mood(val score: Int, val title: String, val shortTitle: String, val description: String) {
     GREAT(5, "Отлично!", "Отлично", "Прилив сил и радости"),
@@ -22,7 +23,8 @@ data class MoodEntry(
     val reasons: List<String>,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val time: LocalTime = LocalTime.now()
+    val time: LocalTime = LocalTime.now(),
+    val id: String = UUID.randomUUID().toString()
 ) {
     val mood: Mood get() = Mood.fromScore(moodScore)
 }
